@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZebraPrint — Label Printer</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a24;
+    --border: #2a2a3a;
+    --accent: #00e5ff;
+    --text: #e8e8f0;
+    --muted: #6b6b8a;
+    --success: #00ff88;
+    --error: #ff4466;
+    --warn: #ffcc00;
+    --usb-color: #00e5ff;
+    --bt-color: #a78bfa;
+    --net-color: #34d399;
+    --zbp-color: #f59e0b;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:var(--sans); min-height:100vh; overflow-x:hidden; }
+  body::before {
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background-image: linear-gradient(rgba(0,229,255,0.025) 1px,transparent 1px), linear-gradient(90deg,rgba(0,229,255,0.025) 1px,transparent 1px);
+    background-size:40px 40px;
+  }
+  .wrap { position:relative; z-index:1; max-width:760px; margin:0 auto; padding:24px 16px 80px; }
+
+  /* Header */
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:28px; padding-bottom:18px; border-bottom:1px solid var(--border); flex-wrap:wrap; gap:12px; }
+  .logo { display:flex; align-items:center; gap:12px; }
+  .logo-icon { width:42px; height:42px; background:var(--accent); border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .logo h1 { font-size:22px; font-weight:800; letter-spacing:-0.5px; }
+  .logo h1 span { color:var(--accent); }
+  .pills { display:flex; gap:6px; flex-wrap:wrap; }
+  .pill { display:flex; align-items:center; gap:6px; padding:5px 11px; border-radius:100px; font-family:var(--mono); font-size:11px; border:1px solid var(--border); background:var(--surface); transition:all .3s; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--muted); flex-shrink:0; }
+  .pill.on-usb  { border-color:var(--usb-color);  color:var(--usb-color);  } .pill.on-usb  .dot { background:var(--usb-color);  box-shadow:0 0 6px var(--usb-color);  animation:blink 2s infinite; }
+  .pill.on-bt   { border-color:var(--bt-color);   color:var(--bt-color);   } .pill.on-bt   .dot { background:var(--bt-color);   box-shadow:0 0 6px var(--bt-color);   animation:blink 2s infinite; }
+  .pill.on-net  { border-color:var(--net-color);  color:var(--net-color);  } .pill.on-net  .dot { background:var(--net-color);  box-shadow:0 0 6px var(--net-color);  animation:blink 2s infinite; }
+  .pill.on-zbp  { border-color:var(--zbp-color);  color:var(--zbp-color);  } .pill.on-zbp  .dot { background:var(--zbp-color);  box-shadow:0 0 6px var(--zbp-color);  animation:blink 2s infinite; }
+  .pill.err { border-color:var(--error); color:var(--error); } .pill.err .dot { background:var(--error); }
+  @keyframes blink { 0%,100%{opacity:1}50%{opacity:.4} }
+
+  /* Section label */
+  .sec { font-family:var(--mono); font-size:11px; color:var(--accent); letter-spacing:2px; text-transform:uppercase; margin-bottom:10px; margin-top:22px; }
+
+  /* Cards */
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:12px; }
+  .card-title { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:14px; }
+
+  /* Conn selector */
+  .conn-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:4px; }
+  @media(max-width:540px){ .conn-grid { grid-template-columns:repeat(2,1fr); } }
+  .cc { background:var(--surface); border:2px solid var(--border); border-radius:10px; padding:14px 8px; cursor:pointer; text-align:center; transition:all .2s; position:relative; }
+  .cc:hover { border-color:var(--muted); transform:translateY(-2px); }
+  .cc .ci { font-size:24px; margin-bottom:6px; }
+  .cc .cn { font-size:12px; font-weight:700; margin-bottom:2px; }
+  .cc .cd { font-family:var(--mono); font-size:10px; color:var(--muted); }
+  .cc .cb { position:absolute; top:7px; right:7px; width:7px; height:7px; border-radius:50%; background:var(--muted); }
+  .cc.sel-usb { border-color:var(--usb-color); background:rgba(0,229,255,.05); } .cc.sel-usb .cb { background:var(--usb-color); box-shadow:0 0 5px var(--usb-color); }
+  .cc.sel-bt  { border-color:var(--bt-color);  background:rgba(167,139,250,.05); } .cc.sel-bt  .cb { background:var(--bt-color);  box-shadow:0 0 5px var(--bt-color);  }
+  .cc.sel-net { border-color:var(--net-color); background:rgba(52,211,153,.05); } .cc.sel-net .cb { background:var(--net-color); box-shadow:0 0 5px var(--net-color); }
+  .cc.sel-zbp { border-color:var(--zbp-color); background:rgba(245,158,11,.05); } .cc.sel-zbp .cb { background:var(--zbp-color); box-shadow:0 0 5px var(--zbp-color); }
+
+  /* Panels */
+  .panel { display:none; } .panel.on { display:block; }
+
+  /* Inputs */
+  label { display:block; font-family:var(--mono); font-size:12px; color:var(--muted); margin-bottom:5px; }
+  input,select,textarea { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:var(--mono); font-size:14px; padding:10px 14px; outline:none; transition:border-color .2s,box-shadow .2s; margin-bottom:12px; }
+  input:focus,select:focus,textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,229,255,.08); }
+  select option { background:var(--surface2); }
+  textarea { resize:vertical; min-height:90px; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media(max-width:480px){ .row2 { grid-template-columns:1fr; } }
+
+  /* Buttons */
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:11px 20px; border-radius:8px; font-family:var(--sans); font-size:14px; font-weight:700; cursor:pointer; border:none; transition:all .2s; }
+  .btn-pri  { background:var(--accent); color:#000; width:100%; font-size:15px; padding:14px; }
+  .btn-pri:hover:not(:disabled) { filter:brightness(1.15); box-shadow:0 0 20px rgba(0,229,255,.25); transform:translateY(-1px); }
+  .btn-pri:disabled { background:var(--surface2); color:var(--muted); cursor:not-allowed; box-shadow:none; transform:none; }
+  .btn-pri.bt  { background:var(--bt-color); }  .btn-pri.bt:hover:not(:disabled)  { box-shadow:0 0 20px rgba(167,139,250,.3); }
+  .btn-pri.net { background:var(--net-color); } .btn-pri.net:hover:not(:disabled) { box-shadow:0 0 20px rgba(52,211,153,.3); }
+  .btn-pri.zbp { background:var(--zbp-color); color:#000; } .btn-pri.zbp:hover:not(:disabled) { box-shadow:0 0 20px rgba(245,158,11,.3); }
+  .btn-sec { background:transparent; color:var(--text); border:1px solid var(--border); }
+  .btn-sec:hover { border-color:var(--accent); color:var(--accent); }
+  .btn-del { background:transparent; color:var(--error); border:1px solid rgba(255,68,102,.35); }
+  .btn-del:hover { background:rgba(255,68,102,.08); }
+  .btn-sm { padding:7px 13px; font-size:12px; }
+  .brow { display:flex; gap:8px; }
+
+  /* Info box */
+  .info { background:var(--surface2); border-left:3px solid var(--accent); border-radius:0 8px 8px 0; padding:11px 14px; font-family:var(--mono); font-size:12px; color:var(--muted); line-height:1.75; margin-bottom:14px; }
+  .info.zbp { border-color:var(--zbp-color); }
+  .info.bt  { border-color:var(--bt-color); }
+  .info.net { border-color:var(--net-color); }
+  .info strong { color:var(--text); }
+  .info a { color:var(--accent); }
+  .info.zbp a { color:var(--zbp-color); }
+
+  /* Steps */
+  .steps { display:flex; flex-direction:column; gap:10px; margin-bottom:14px; }
+  .step { display:flex; gap:12px; align-items:flex-start; }
+  .step-num { width:26px; height:26px; border-radius:50%; background:var(--zbp-color); color:#000; font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; margin-top:1px; }
+  .step-num.blue { background:var(--usb-color); }
+  .step-num.purple { background:var(--bt-color); }
+  .step-num.green { background:var(--net-color); }
+  .step-body { font-size:13px; line-height:1.6; }
+  .step-body code { background:var(--surface2); border:1px solid var(--border); border-radius:4px; padding:2px 7px; font-family:var(--mono); font-size:12px; color:var(--zbp-color); }
+
+  /* Tabs */
+  .tabs { display:flex; gap:2px; margin-bottom:14px; }
+  .tab { padding:7px 15px; border-radius:6px; font-family:var(--mono); font-size:12px; cursor:pointer; border:1px solid transparent; background:transparent; color:var(--muted); transition:all .2s; }
+  .tab.on { background:var(--surface2); border-color:var(--border); color:var(--accent); }
+  .tp { display:none; } .tp.on { display:block; }
+
+  /* Toggle */
+  .trow { display:flex; align-items:center; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); }
+  .trow:last-child { border-bottom:none; }
+  .tlbl { font-size:13px; } .tdsc { font-family:var(--mono); font-size:11px; color:var(--muted); }
+  .tog { position:relative; width:40px; height:22px; flex-shrink:0; }
+  .tog input { display:none; }
+  .ttrack { position:absolute; inset:0; background:var(--surface2); border:1px solid var(--border); border-radius:100px; cursor:pointer; transition:all .2s; }
+  .tog input:checked + .ttrack { background:var(--accent); border-color:var(--accent); }
+  .tthumb { position:absolute; top:3px; left:3px; width:14px; height:14px; background:var(--muted); border-radius:50%; transition:transform .2s,background .2s; pointer-events:none; }
+  .tog input:checked ~ .tthumb { transform:translateX(18px); background:#000; }
+
+  /* Preview */
+  #preview { background:#fff; border-radius:8px; padding:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:120px; border:2px dashed var(--border); overflow:hidden; }
+  .plbl { font-family:monospace; font-size:13px; color:#111; margin-top:6px; text-align:center; }
+  .pempty { color:var(--muted); font-family:var(--mono); font-size:13px; text-align:center; }
+
+  /* ZPL display */
+  #zpldisplay { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px 14px; font-family:var(--mono); font-size:12px; color:var(--accent); line-height:1.7; white-space:pre-wrap; word-break:break-all; max-height:130px; overflow-y:auto; margin-top:10px; }
+
+  /* Log */
+  #log { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px 14px; font-family:var(--mono); font-size:12px; height:120px; overflow-y:auto; display:flex; flex-direction:column; gap:3px; }
+  .le { display:flex; gap:10px; } .lt { color:var(--muted); flex-shrink:0; }
+  .lok{color:var(--success)}.lerr{color:var(--error)}.linf{color:var(--accent)}.lwrn{color:var(--warn)}.lbt{color:var(--bt-color)}.lnet{color:var(--net-color)}.lzbp{color:var(--zbp-color)}
+
+  /* Toast */
+  #toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(80px); background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:12px 20px; font-family:var(--mono); font-size:13px; z-index:100; transition:transform .3s cubic-bezier(.34,1.56,.64,1); white-space:nowrap; box-shadow:0 8px 32px rgba(0,0,0,.5); }
+  #toast.show{transform:translateX(-50%) translateY(0)}
+  #toast.ok{border-color:var(--success);color:var(--success)} #toast.err{border-color:var(--error);color:var(--error)}
+  #toast.bt{border-color:var(--bt-color);color:var(--bt-color)} #toast.net{border-color:var(--net-color);color:var(--net-color)}
+  #toast.zbp{border-color:var(--zbp-color);color:var(--zbp-color)}
+
+  @keyframes printing{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
+  .printing{animation:printing .4s ease infinite}
+  ::-webkit-scrollbar{width:4px} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+
+  #testres { font-family:var(--mono); font-size:12px; min-height:18px; padding:4px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round">
+          <rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 014 0v2"/><line x1="12" y1="7" x2="12" y2="12"/><path d="M6 17h2M10 17h2M14 17h4"/>
+        </svg>
+      </div>
+      <h1>Zebra<span>Print</span></h1>
+    </div>
+    <div class="pills">
+      <div class="pill" id="p-zbp"><span class="dot"></span><span>ZBP</span></div>
+      <div class="pill" id="p-usb"><span class="dot"></span><span>USB</span></div>
+      <div class="pill" id="p-bt"><span class="dot"></span><span>BT</span></div>
+      <div class="pill" id="p-net"><span class="dot"></span><span>LAN</span></div>
+    </div>
+  </header>
+
+  <!-- Connection selector -->
+  <div class="sec">01 — Connection Method</div>
+  <div class="conn-grid">
+    <div class="cc sel-zbp" id="cc-zbp" onclick="selConn('zbp')">
+      <span class="cb"></span>
+      <div class="ci">⭐</div>
+      <div class="cn" style="color:var(--zbp-color)">Browser Print</div>
+      <div class="cd">Easiest · Zebra app</div>
+    </div>
+    <div class="cc" id="cc-usb" onclick="selConn('usb')">
+      <span class="cb"></span>
+      <div class="ci">🔌</div>
+      <div class="cn" style="color:var(--usb-color)">USB</div>
+      <div class="cd">WebUSB · cable</div>
+    </div>
+    <div class="cc" id="cc-bt" onclick="selConn('bt')">
+      <span class="cb"></span>
+      <div class="ci">📶</div>
+      <div class="cn" style="color:var(--bt-color)">Bluetooth</div>
+      <div class="cd">Web Bluetooth</div>
+    </div>
+    <div class="cc" id="cc-net" onclick="selConn('net')">
+      <span class="cb"></span>
+      <div class="ci">🌐</div>
+      <div class="cn" style="color:var(--net-color)">Network LAN</div>
+      <div class="cd">TCP port 9100</div>
+    </div>
+  </div>
+
+  <!-- ★ ZEBRA BROWSER PRINT PANEL (default / recommended) -->
+  <div class="panel on" id="panel-zbp">
+    <div class="sec">02 — Zebra Browser Print Setup</div>
+    <div class="info zbp">
+      <strong>⭐ Recommended — works 100% from GitHub Pages, no coding needed.</strong><br>
+      Install the free <strong>Zebra Browser Print</strong> app on your PC/Mac. It runs silently in the background and exposes a local API the website talks to directly.
+    </div>
+    <div class="card">
+      <div class="card-title">One-time Setup (takes 2 minutes)</div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body">Download <strong>Zebra Browser Print</strong> from<br>
+            <a href="https://www.zebra.com/us/en/support-downloads/software/printer-software/browser-print.html" target="_blank" style="color:var(--zbp-color)">zebra.com → Support → Browser Print</a>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">Install and run it. It appears as a <strong>tray icon</strong> in your taskbar. It starts automatically on login.</div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body">Plug in your Zebra printer via USB or connect it to the same network.</div>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <div class="step-body">Click <strong>"Detect Printers"</strong> below — it will find your printer automatically.</div>
+        </div>
+      </div>
+      <div class="row2">
+        <div>
+          <label>BROWSER PRINT URL</label>
+          <input type="text" id="zbp-url" value="http://localhost:9100">
+        </div>
+        <div>
+          <label>UNIQUE ID (optional)</label>
+          <input type="text" id="zbp-uid" placeholder="auto-detect">
+        </div>
+      </div>
+      <div id="testres"></div>
+      <div class="brow">
+        <button class="btn btn-sec" style="border-color:var(--zbp-color);color:var(--zbp-color)" onclick="zbpDetect()">🔍 Detect Printers</button>
+        <button class="btn btn-sec btn-sm" onclick="zbpTest()">⚙ Test</button>
+        <button class="btn btn-del" onclick="zbpDisconnect()">✕</button>
+      </div>
+    </div>
+
+    <!-- Printer list -->
+    <div id="zbp-printer-list" style="display:none">
+      <div class="card">
+        <div class="card-title">Detected Printers — click to select</div>
+        <div id="zbp-printers"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- USB PANEL -->
+  <div class="panel" id="panel-usb">
+    <div class="sec">02 — USB Connection</div>
+    <div class="info">
+      <strong>WebUSB</strong> — Chrome only (Android & Desktop).<br>
+      On Windows you may need to replace the Zebra driver with <strong>WinUSB</strong> using <a href="https://zadig.akeo.ie" target="_blank">Zadig</a>.
+    </div>
+    <div class="card">
+      <div class="row2">
+        <div><label>VENDOR ID</label><input type="text" id="usb-vid" value="0x0A5F"></div>
+        <div><label>INTERFACE #</label><input type="number" id="usb-iface" value="0" min="0" max="9"></div>
+      </div>
+      <div class="brow">
+        <button class="btn btn-sec" style="border-color:var(--usb-color);color:var(--usb-color)" onclick="connectUSB()">⚡ Connect</button>
+        <button class="btn btn-del" onclick="disconnectUSB()">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BT PANEL -->
+  <div class="panel" id="panel-bt">
+    <div class="sec">02 — Bluetooth Connection</div>
+    <div class="info bt">
+      <strong>Web Bluetooth</strong> — Chrome on Android & Desktop.<br>
+      Zebra SPP UUID: <strong>38eb4a80-c570-11e3-9507-0002a5d5c51b</strong>
+    </div>
+    <div class="card">
+      <label>DEVICE NAME FILTER (optional)</label>
+      <input type="text" id="bt-name" placeholder="e.g. ZD420 (leave empty to scan all)">
+      <label>SERVICE UUID</label>
+      <input type="text" id="bt-uuid" value="38eb4a80-c570-11e3-9507-0002a5d5c51b">
+      <div class="brow">
+        <button class="btn btn-sec" style="border-color:var(--bt-color);color:var(--bt-color)" onclick="connectBT()">📶 Scan & Connect</button>
+        <button class="btn btn-del" onclick="disconnectBT()">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NET PANEL -->
+  <div class="panel" id="panel-net">
+    <div class="sec">02 — Network / LAN Connection</div>
+    <div class="info net">
+      <strong>Option A (Easiest):</strong> Use <strong>Zebra Browser Print</strong> (select ⭐ tab) — it handles LAN printers automatically, no bridge needed.<br><br>
+      <strong>Option B:</strong> Run the Node.js bridge locally. Save <code style="color:var(--net-color)">bridge.js</code> to your PC and run:<br>
+      <code style="color:var(--net-color)">npm install ws &amp;&amp; node bridge.js</code>
+    </div>
+    <div class="card">
+      <div class="row2">
+        <div><label>PRINTER IP</label><input type="text" id="net-ip" value="192.168.1.100"></div>
+        <div><label>PORT</label><input type="number" id="net-port" value="9100"></div>
+      </div>
+      <label>WEBSOCKET BRIDGE URL</label>
+      <input type="text" id="ws-url" value="ws://localhost:8765">
+      <div id="testres-net"></div>
+      <div class="brow">
+        <button class="btn btn-sec" style="border-color:var(--net-color);color:var(--net-color)" onclick="connectNet()">🌐 Connect</button>
+        <button class="btn btn-sec btn-sm" onclick="testNet()">⚙ Test</button>
+        <button class="btn btn-del" onclick="disconnectNet()">✕</button>
+      </div>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div class="card-title" style="margin-bottom:0">bridge.js — save &amp; run on your PC</div>
+        <button class="btn btn-sec btn-sm" onclick="copyBridge()">Copy</button>
+      </div>
+      <div id="bridge-code" style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;font-family:var(--mono);font-size:11px;color:var(--net-color);white-space:pre-wrap;max-height:180px;overflow-y:auto;line-height:1.6"></div>
+    </div>
+  </div>
+
+  <!-- Label Builder -->
+  <div class="sec">03 — Label Builder</div>
+  <div class="card">
+    <div class="tabs">
+      <button class="tab on" onclick="swTab('simple')">Simple</button>
+      <button class="tab" onclick="swTab('adv')">Advanced ZPL</button>
+    </div>
+    <div id="tp-simple" class="tp on">
+      <label>BARCODE DATA</label>
+      <input type="text" id="bdata" value="1234567890" oninput="upPreview()">
+      <label>LABEL TEXT (optional)</label>
+      <input type="text" id="ltext" value="Product Label" oninput="upPreview()">
+      <div class="row2">
+        <div><label>BARCODE TYPE</label>
+          <select id="btype" onchange="upPreview()">
+            <option value="CODE128">Code 128</option>
+            <option value="CODE39">Code 39</option>
+            <option value="EAN13">EAN-13</option>
+            <option value="UPCA">UPC-A</option>
+            <option value="QR">QR Code</option>
+          </select>
+        </div>
+        <div><label>LABEL SIZE</label>
+          <select id="lsize" onchange="upPreview()">
+            <option value="2x1">2" × 1"</option>
+            <option value="4x2" selected>4" × 2"</option>
+            <option value="4x3">4" × 3"</option>
+            <option value="4x6">4" × 6"</option>
+          </select>
+        </div>
+      </div>
+      <div class="row2">
+        <div><label>COPIES</label><input type="number" id="copies" value="1" min="1" max="999"></div>
+        <div><label>DARKNESS (0–30)</label><input type="number" id="dark" value="15" min="0" max="30"></div>
+      </div>
+      <div class="trow"><div><div class="tlbl">Show human-readable text</div><div class="tdsc">Print value below barcode</div></div>
+        <label class="tog"><input type="checkbox" id="shtxt" checked onchange="upPreview()"><span class="ttrack"></span><span class="tthumb"></span></label></div>
+      <div class="trow"><div><div class="tlbl">Print date/time</div><div class="tdsc">Timestamp on label</div></div>
+        <label class="tog"><input type="checkbox" id="shdate" onchange="upPreview()"><span class="ttrack"></span><span class="tthumb"></span></label></div>
+    </div>
+    <div id="tp-adv" class="tp">
+      <label>CUSTOM ZPL</label>
+      <textarea id="czpl" placeholder="^XA&#10;^FO50,50^ADN,36,20^FDHello^FS&#10;^XZ"></textarea>
+    </div>
+  </div>
+
+  <!-- Preview -->
+  <div class="sec">04 — Preview</div>
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <div class="card-title" style="margin-bottom:0">Label Preview</div>
+      <button class="btn btn-sec btn-sm" onclick="copyZPL()">Copy ZPL</button>
+    </div>
+    <div id="preview"><div class="pempty">Preview appears here</div></div>
+    <div id="zpldisplay">—</div>
+  </div>
+
+  <!-- Print -->
+  <button class="btn btn-pri zbp" id="pbtn" onclick="doPrint()" disabled>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="6" y="9" width="12" height="12" rx="1"/><path d="M6 12H4a1 1 0 01-1-1V7a1 1 0 011-1h16a1 1 0 011 1v4a1 1 0 01-1 1h-2"/><path d="M9 3h6v4H9z"/><line x1="9" y1="16" x2="15" y2="16"/></svg>
+    Print Label
+  </button>
+
+  <!-- Log -->
+  <div class="sec">05 — Activity Log</div>
+  <div class="card" style="padding:0"><div id="log"></div></div>
+
+</div>
+<div id="toast"></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────
+let conn = 'zbp'; // zbp | usb | bt | net
+let ltab = 'simple';
+let usbDev = null;
+let btDev = null, btChar = null;
+let wsConn = null;
+let zbpPrinter = null; // selected ZBP printer object
+
+const BRIDGE = `// bridge.js — run: npm install ws && node bridge.js
+const WebSocket = require('ws');
+const net = require('net');
+const WS_PORT = process.env.PORT || 8765;
+const wss = new WebSocket.Server({ port: WS_PORT });
+console.log('Bridge ready on ws://localhost:' + WS_PORT);
+wss.on('connection', ws => {
+  let tcp = null;
+  ws.on('message', msg => {
+    try {
+      const c = JSON.parse(msg);
+      if (c.action === 'connect') {
+        tcp = new net.Socket();
+        tcp.connect(c.port||9100, c.ip, () => ws.send(JSON.stringify({status:'connected'})));
+        tcp.on('error', e => ws.send(JSON.stringify({status:'error',message:e.message})));
+        tcp.on('close', () => ws.send(JSON.stringify({status:'disconnected'})));
+      }
+      if (c.action === 'print' && tcp) tcp.write(c.zpl,'utf8',()=>ws.send(JSON.stringify({status:'printed',bytes:c.zpl.length})));
+      if (c.action === 'disconnect' && tcp) { tcp.destroy(); tcp=null; }
+    } catch(e) { console.error(e.message); }
+  });
+  ws.on('close', () => { if(tcp) tcp.destroy(); });
+});`;
+
+document.getElementById('bridge-code').textContent = BRIDGE;
+
+// ── Connection selector ────────────────────────────────────────────
+function selConn(type) {
+  conn = type;
+  ['zbp','usb','bt','net'].forEach(t => {
+    document.getElementById('cc-' + t).className = 'cc' + (t===type ? ' sel-'+t : '');
+    document.getElementById('panel-' + t).className = 'panel' + (t===type ? ' on' : '');
+  });
+  upPrintBtn();
+}
+
+// ── Zebra Browser Print ────────────────────────────────────────────
+// ZBP API: http://localhost:9100
+// GET  /available    → list printers
+// POST /write        → send ZPL  { device:{...}, zpl:"..." }
+
+async function zbpDetect() {
+  const url = document.getElementById('zbp-url').value.trim();
+  log('Detecting printers via Zebra Browser Print...', 'zbp');
+  try {
+    const r = await fetch(url + '/available', {
+      headers: { 'Content-Type': 'application/json' }
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    const printers = data.printer || [];
+    if (!printers.length) { log('No printers found. Is Zebra Browser Print running?', 'err'); showToast('No printers found', 'err'); return; }
+    log('Found ' + printers.length + ' printer(s)', 'zbp');
+    showPrinterList(printers);
+  } catch(e) {
+    log('ZBP detect error: ' + e.message, 'err');
+    log('→ Make sure Zebra Browser Print app is running', 'zbp');
+    showToast('Cannot reach Browser Print app', 'err');
+  }
+}
+
+function showPrinterList(printers) {
+  const list = document.getElementById('zbp-printers');
+  list.innerHTML = '';
+  printers.forEach((p, i) => {
+    const div = document.createElement('div');
+    div.style.cssText = 'padding:10px 12px;border:1px solid var(--border);border-radius:8px;cursor:pointer;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;transition:all .2s;font-family:var(--mono);font-size:13px;';
+    div.innerHTML = `<span>🖨️ ${esc(p.name || 'Printer ' + (i+1))}</span><span style="color:var(--muted);font-size:11px">${esc(p.connection||'')}</span>`;
+    div.onclick = () => {
+      zbpPrinter = p;
+      setPill('zbp', 'on-zbp', p.name || 'ZBP');
+      upPrintBtn();
+      showToast('Printer selected: ' + p.name, 'zbp');
+      log('Selected: ' + p.name + ' [' + p.connection + ']', 'zbp');
+      // highlight selected
+      document.querySelectorAll('#zbp-printers > div').forEach(d => d.style.borderColor = 'var(--border)');
+      div.style.borderColor = 'var(--zbp-color)';
+    };
+    div.onmouseover = () => div.style.borderColor='var(--zbp-color)';
+    div.onmouseout = () => { if(zbpPrinter !== p) div.style.borderColor='var(--border)'; };
+    list.appendChild(div);
+  });
+  document.getElementById('zbp-printer-list').style.display = 'block';
+  // auto-select first
+  if (printers.length === 1) list.firstChild.click();
+}
+
+async function zbpTest() {
+  const url = document.getElementById('zbp-url').value.trim();
+  const el = document.getElementById('testres');
+  el.style.color = 'var(--warn)'; el.textContent = '⏳ Testing...';
+  try {
+    const r = await fetch(url + '/available');
+    if (r.ok) { el.style.color='var(--zbp-color)'; el.textContent='✓ Zebra Browser Print is running'; log('ZBP test OK', 'zbp'); }
+    else throw new Error('HTTP ' + r.status);
+  } catch(e) { el.style.color='var(--error)'; el.textContent='✕ Not running — install Zebra Browser Print app first'; log('ZBP not running: ' + e.message, 'err'); }
+}
+
+function zbpDisconnect() {
+  zbpPrinter = null;
+  document.getElementById('zbp-printer-list').style.display='none';
+  setPill('zbp','','ZBP'); upPrintBtn(); log('ZBP disconnected','warn');
+}
+
+async function sendZBP(zpl) {
+  const url = document.getElementById('zbp-url').value.trim();
+  const r = await fetch(url + '/write', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ device: zbpPrinter, zpl })
+  });
+  if (!r.ok) throw new Error('ZBP write failed: HTTP ' + r.status);
+  log('ZBP: sent ZPL (' + zpl.length + ' bytes)', 'zbp');
+}
+
+// ── USB ────────────────────────────────────────────────────────────
+async function connectUSB() {
+  if (!navigator.usb) { showToast('WebUSB not supported','err'); return; }
+  try {
+    const vid = parseInt(document.getElementById('usb-vid').value, 16) || 0x0A5F;
+    usbDev = await navigator.usb.requestDevice({ filters:[{vendorId:vid}] });
+    await usbDev.open();
+    if (!usbDev.configuration) await usbDev.selectConfiguration(1);
+    const n = parseInt(document.getElementById('usb-iface').value)||0;
+    await usbDev.claimInterface(n);
+    setPill('usb','on-usb', usbDev.productName||'USB');
+    log('USB: ' + (usbDev.productName||'device') + ' connected', 'ok');
+    const eps = usbDev.configuration.interfaces[n].alternates[0].endpoints;
+    eps.forEach(e => log(`  EP${e.endpointNumber}: ${e.direction}/${e.type}`,'inf'));
+    upPrintBtn(); showToast('USB connected!','ok');
+  } catch(e) { setPill('usb','err','ERR'); log('USB error: '+e.message,'err'); showToast('USB failed','err'); }
+}
+async function disconnectUSB() {
+  if(usbDev){try{await usbDev.close();}catch(e){}usbDev=null;}
+  setPill('usb','','USB'); upPrintBtn(); log('USB disconnected','warn');
+}
+async function sendUSB(zpl) {
+  const n = parseInt(document.getElementById('usb-iface').value)||0;
+  const ep = usbDev.configuration.interfaces[n].alternates[0].endpoints.find(e=>e.direction==='out'&&e.type==='bulk');
+  const d = new TextEncoder().encode(zpl);
+  await usbDev.transferOut(ep?ep.endpointNumber:1, d);
+  log('USB: sent '+d.length+' bytes','ok');
+}
+
+// ── Bluetooth ──────────────────────────────────────────────────────
+async function connectBT() {
+  if (!navigator.bluetooth) { showToast('Web Bluetooth not supported','err'); return; }
+  try {
+    const name = document.getElementById('bt-name').value.trim();
+    const uuid = document.getElementById('bt-uuid').value.trim();
+    log('Scanning BT...','bt');
+    btDev = await navigator.bluetooth.requestDevice({
+      filters: name ? [{namePrefix:name}] : [{services:[uuid]}],
+      optionalServices:[uuid]
+    });
+    btDev.addEventListener('gattserverdisconnected', ()=>{btChar=null;setPill('bt','err','LOST');upPrintBtn();log('BT disconnected','warn');});
+    const srv = await btDev.gatt.connect();
+    const svc = await srv.getPrimaryService(uuid);
+    const chars = await svc.getCharacteristics();
+    btChar = chars.find(c=>c.properties.write||c.properties.writeWithoutResponse);
+    if(!btChar) throw new Error('No writable characteristic');
+    setPill('bt','on-bt',btDev.name||'BT');
+    log('BT: '+btDev.name+' ready','bt'); upPrintBtn(); showToast('Bluetooth connected!','bt');
+  } catch(e) { setPill('bt','err','ERR'); log('BT error: '+e.message,'err'); showToast('BT failed','err'); }
+}
+async function disconnectBT() {
+  if(btDev&&btDev.gatt.connected) btDev.gatt.disconnect();
+  btDev=null;btChar=null; setPill('bt','','BT'); upPrintBtn(); log('BT disconnected','warn');
+}
+async function sendBT(zpl) {
+  const d = new TextEncoder().encode(zpl);
+  for(let i=0;i<d.length;i+=500){
+    const c=d.slice(i,i+500);
+    btChar.properties.writeWithoutResponse ? await btChar.writeValueWithoutResponse(c) : await btChar.writeValue(c);
+    await new Promise(r=>setTimeout(r,50));
+  }
+  log('BT: sent '+d.length+' bytes','bt');
+}
+
+// ── Network ────────────────────────────────────────────────────────
+function connectNet() {
+  const wsUrl = document.getElementById('ws-url').value.trim();
+  const ip = document.getElementById('net-ip').value.trim();
+  const port = parseInt(document.getElementById('net-port').value)||9100;
+  if(wsConn) { try{wsConn.close();}catch(e){} }
+  log('Connecting to bridge: '+wsUrl,'net');
+  try { wsConn = new WebSocket(wsUrl); } catch(e){log('WS: '+e.message,'err');return;}
+  wsConn.onopen = ()=>{ log('Bridge connected, opening TCP to '+ip+':'+port,'net'); wsConn.send(JSON.stringify({action:'connect',ip,port})); };
+  wsConn.onmessage = e=>{
+    try{
+      const m=JSON.parse(e.data);
+      if(m.status==='connected'){setPill('net','on-net',ip);upPrintBtn();showToast('LAN connected!','net');log('TCP connected to '+ip,'net');}
+      if(m.status==='printed'){log('LAN: printed '+m.bytes+' bytes','net');showToast('Printed via LAN!','net');}
+      if(m.status==='error'){log('LAN error: '+m.message,'err');setPill('net','err','ERR');upPrintBtn();}
+      if(m.status==='disconnected'){setPill('net','','LAN');upPrintBtn();}
+    }catch(e){}
+  };
+  wsConn.onerror=()=>{log('Bridge not reachable','err');showToast('Bridge offline','err');setPill('net','err','ERR');upPrintBtn();};
+}
+function disconnectNet(){if(wsConn){try{wsConn.send(JSON.stringify({action:'disconnect'}));wsConn.close();}catch(e){}wsConn=null;}setPill('net','','LAN');upPrintBtn();log('LAN disconnected','warn');}
+function testNet(){
+  const wsUrl=document.getElementById('ws-url').value.trim();
+  const el=document.getElementById('testres-net');
+  el.style.color='var(--warn)';el.textContent='⏳ Testing...';
+  try{
+    const t=new WebSocket(wsUrl);
+    const tm=setTimeout(()=>{t.close();el.style.color='var(--error)';el.textContent='✕ Bridge not responding';},3000);
+    t.onopen=()=>{clearTimeout(tm);el.style.color='var(--net-color)';el.textContent='✓ Bridge reachable';t.close();log('Bridge OK','net');};
+    t.onerror=()=>{clearTimeout(tm);el.style.color='var(--error)';el.textContent='✕ Bridge not found — run node bridge.js';};
+  }catch(e){el.style.color='var(--error)';el.textContent='✕ '+e.message;}
+}
+async function sendNet(zpl){
+  if(!wsConn||wsConn.readyState!==1) throw new Error('LAN not connected');
+  wsConn.send(JSON.stringify({action:'print',zpl}));
+}
+
+// ── Print ──────────────────────────────────────────────────────────
+async function doPrint() {
+  const zpl = buildZPL();
+  const btn = document.getElementById('pbtn');
+  btn.classList.add('printing'); btn.textContent='Printing…';
+  try {
+    if(conn==='zbp') await sendZBP(zpl);
+    else if(conn==='usb') await sendUSB(zpl);
+    else if(conn==='bt')  await sendBT(zpl);
+    else if(conn==='net') await sendNet(zpl);
+    if(conn!=='net') showToast('Sent to printer!', conn==='bt'?'bt':conn==='zbp'?'zbp':'ok');
+  } catch(e) { log('Print error: '+e.message,'err'); showToast(e.message,'err'); }
+  btn.classList.remove('printing');
+  btn.innerHTML=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><rect x="6" y="9" width="12" height="12" rx="1"/><path d="M6 12H4a1 1 0 01-1-1V7a1 1 0 011-1h16a1 1 0 011 1v4a1 1 0 01-1 1h-2"/><path d="M9 3h6v4H9z"/><line x1="9" y1="16" x2="15" y2="16"/></svg> Print Label`;
+}
+
+// ── ZPL Builder ────────────────────────────────────────────────────
+function buildZPL(){
+  if(ltab==='adv') return document.getElementById('czpl').value;
+  const data=document.getElementById('bdata').value||'000000';
+  const text=document.getElementById('ltext').value;
+  const btype=document.getElementById('btype').value;
+  const size=document.getElementById('lsize').value;
+  const copies=parseInt(document.getElementById('copies').value)||1;
+  const dark=parseInt(document.getElementById('dark').value)||15;
+  const sht=document.getElementById('shtxt').checked;
+  const shd=document.getElementById('shdate').checked;
+  const sm={'2x1':[406,203],'4x2':[812,406],'4x3':[812,609],'4x6':[812,1218]};
+  const[w,h]=sm[size]||[812,406];
+  let z=`^XA\n^PW${w}\n^LL${h}\n^MD${dark}\n^PQ${copies}\n`;
+  if(text) z+=`^FO40,30^A0N,28,28^FD${text}^FS\n`;
+  if(btype==='QR') z+=`^FO${Math.round(w/2)-60},${text?80:40}^BQN,2,6^FDMA,${data}^FS\n`;
+  else{const bm={CODE128:'BCN',CODE39:'B3N',EAN13:'BEN',UPCA:'BUN'};const ht=Math.min(180,h-80);z+=`^FO40,${text?80:40}^BY3\n^${bm[btype]||'BCN'},${ht},${sht?'Y':'N'},N,N\n^FD${data}^FS\n`;}
+  if(shd) z+=`^FO40,${h-50}^A0N,18,18^FD${new Date().toLocaleString()}^FS\n`;
+  z+=`^XZ`; return z;
+}
+
+// ── Preview ────────────────────────────────────────────────────────
+function upPreview(){
+  const zpl=buildZPL(); document.getElementById('zpldisplay').textContent=zpl;
+  if(ltab==='adv'){document.getElementById('preview').innerHTML='<div class="pempty" style="color:#666">Advanced ZPL — preview not available</div>';return;}
+  const data=document.getElementById('bdata').value||'000';
+  const text=document.getElementById('ltext').value;
+  const btype=document.getElementById('btype').value;
+  const sht=document.getElementById('shtxt').checked;
+  const pv=document.getElementById('preview');
+  if(btype==='QR'){
+    pv.innerHTML=`<div style="display:flex;flex-direction:column;align-items:center;gap:8px"><div style="width:78px;height:78px;background:repeating-conic-gradient(#000 0%25%,#fff 0%50%) 0/12px 12px;border:2px solid #000;border-radius:4px"></div>${text?`<div class="plbl">${esc(text)}</div>`:''}<div class="plbl" style="font-size:11px;color:#999">${esc(data)}</div></div>`;
+    return;
+  }
+  let bits=[1,0,1];(data+'').split('').forEach(c=>{const v=c.charCodeAt(0);for(let i=7;i>=0;i--)bits.push((v>>i)&1);bits.push(0);});bits.push(1,0,1);
+  const f=Math.max(1,Math.floor(200/bits.length));let ex=[];bits.forEach(b=>{for(let i=0;i<f;i++)ex.push(b);});
+  const bw=280,bh=70,bw2=bw/ex.length;
+  let bars='';ex.forEach((b,i)=>{if(b)bars+=`<rect x="${i*bw2}" y="0" width="${Math.max(bw2,1)}" height="${bh}" fill="#000"/>`;});
+  pv.innerHTML=`<div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:100%">${text?`<div style="font-family:monospace;font-size:12px;color:#111;font-weight:700">${esc(text)}</div>`:''}<svg viewBox="0 0 ${bw} ${bh}" width="${bw}" height="${bh}" style="max-width:100%">${bars}</svg>${sht?`<div class="plbl">${esc(data)}</div>`:''}</div>`;
+}
+
+function swTab(t){
+  ltab=t;
+  document.querySelectorAll('.tab').forEach((e,i)=>e.classList.toggle('on',['simple','adv'][i]===t));
+  document.querySelectorAll('.tp').forEach(e=>e.classList.remove('on'));
+  document.getElementById('tp-'+t).classList.add('on');
+  upPreview();
+}
+
+// ── Helpers ────────────────────────────────────────────────────────
+function setPill(type,state,text){
+  const p=document.getElementById('p-'+type);
+  p.className='pill'+(state?' '+state:'');
+  p.querySelector('span:last-child').textContent=text;
+}
+function upPrintBtn(){
+  const ok=(conn==='zbp'&&zbpPrinter)||(conn==='usb'&&usbDev)||(conn==='bt'&&btChar)||(conn==='net'&&wsConn&&wsConn.readyState===1);
+  const b=document.getElementById('pbtn');
+  b.disabled=!ok;
+  b.className='btn btn-pri '+(conn==='bt'?'bt':conn==='net'?'net':conn==='zbp'?'zbp':'');
+}
+function log(msg,type='inf'){
+  const el=document.getElementById('log');
+  const d=document.createElement('div');
+  d.className='le';
+  d.innerHTML=`<span class="lt">${new Date().toTimeString().slice(0,8)}</span><span class="l${type}">${esc(msg)}</span>`;
+  el.appendChild(d);el.scrollTop=el.scrollHeight;
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+let tt;
+function showToast(msg,type='ok'){
+  const t=document.getElementById('toast');
+  t.textContent=(['ok','bt','net','zbp'].includes(type)?'✓ ':'✕ ')+msg;
+  t.className='show '+type;clearTimeout(tt);tt=setTimeout(()=>t.className='',2800);
+}
+function copyZPL(){navigator.clipboard.writeText(buildZPL()).then(()=>showToast('ZPL copied!','ok'));}
+function copyBridge(){navigator.clipboard.writeText(BRIDGE).then(()=>showToast('bridge.js copied!','net'));}
+
+// Init
+upPreview();
+log('ZebraPrint ready','inf');
+log('Recommended: ⭐ Zebra Browser Print (no coding, works from GitHub Pages)','zbp');
+</script>
+</body>
+</html>
